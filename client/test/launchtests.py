@@ -1,4 +1,5 @@
 import sys, unittest, os
+from unittest.mock import patch
 
 current_dir=os.path.dirname(__file__)
 parent_dir=os.path.abspath(os.path.join(current_dir, os.pardir))
@@ -278,42 +279,48 @@ class TestElapsedTime(unittest.TestCase):
         self.assertEqual(match, output) 
 
 class TestRecaptureTime(unittest.TestCase):
-    from unittest.mock import patch
-
-    @patch('builtins.input', return_value="n")
-    def test_capturetime(self,mmock_input):
-        """
-        Test that captureendtime records an end time that is larger than start time
-        """
+    @patch('builtins.input', return_value="Y")
+    def test_keep_short_session(self, prompt):
         from modules.launchparts import captureendtime
-        import time
-        
-        start=time.time() #-30
-        time.sleep(0.01)
-        end=captureendtime(start,mintime=120,verbose=False)
 
-        self.assertGreater(end,start)
+        with patch('time.time', side_effect=[1050]):
+            end = captureendtime(1000, mintime=120, verbose=False)
 
-    #@patch('builtins.input', return_value="n")
-    def test_recapture(self):
-        """
-        Test that captureendtime prompts to recapture time when below minimum even after prompting once
-        """
+        prompt.assert_called_once()
+        self.assertEqual(end, 1050)
+
+    @patch('builtins.input', side_effect=["n", "", "yes"])
+    def test_recapture(self, prompt):
         from modules.launchparts import captureendtime
-        import time
-        
-        with unittest.mock.patch('builtins.input', return_value="n"):
-            start=time.time() #-30
-            time.sleep(0.01)
-            end=captureendtime(start,mintime=120,verbose=False)
 
-            self.assertGreater(end,start)
+        with patch('time.time', side_effect=[1010, 1020, 1030]):
+            end = captureendtime(1000, mintime=120, verbose=False)
 
-    #def test_no_recapture(self,mmock_input):
-        """
-        Test that captureendtime does not prompt to recapture time when above minimum
-        """
-    
+        self.assertEqual(prompt.call_count, 3)
+        self.assertEqual(end, 1030)
+
+    @patch('builtins.input', side_effect=["n"])
+    def test_recapture_reaches_minimum(self, prompt):
+        from modules.launchparts import captureendtime
+
+        with patch('time.time', side_effect=[1119, 1120]):
+            end = captureendtime(1000, mintime=120, verbose=False)
+
+        prompt.assert_called_once()
+        self.assertEqual(end, 1120)
+
+    @patch('builtins.input', side_effect=AssertionError("Unexpected prompt"))
+    def test_no_recapture(self, prompt):
+        from modules.launchparts import captureendtime
+
+        for elapsed in (120, 121):
+            with self.subTest(elapsed=elapsed):
+                with patch('time.time', side_effect=[1000 + elapsed]):
+                    end = captureendtime(1000, mintime=120, verbose=False)
+                self.assertEqual(end, 1000 + elapsed)
+
+        prompt.assert_not_called()
+
 """
 getrating
 	Test that getrating only accepts 1-4
